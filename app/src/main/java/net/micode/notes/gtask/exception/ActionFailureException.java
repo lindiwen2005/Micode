@@ -16,27 +16,18 @@
 
 package net.micode.notes.gtask.exception;
 
-/**
- * @Author: 林迪文
- * @Updator: 林迪文
- * @Date: 2025/12/20 16:10
- * @Description: 定义一个自定义的运行时异常，用来表示某个操作执行失败的情况。
- * 尤其是在处理Google Task相关的逻辑时，如果某个操作没有成功，就可以抛出这个异常。
- */
 public class ActionFailureException extends RuntimeException {
-    // 这个序列化ID主要是为了在序列化和反序列化时，能够保持类版本的兼容性。
-    // 虽然是运行时异常，但加了也更规范，预防以后万一需要序列化这个异常对象。
     private static final long serialVersionUID = 4425249765923293627L;
 
     public ActionFailureException() {
-        super(); // 调用父类RuntimeException的无参构造方法
+        super();
     }
 
     public ActionFailureException(String paramString) {
-        super(paramString); // 调用父类RuntimeException的带消息参数的构造方法
+        super(paramString);
     }
 
     public ActionFailureException(String paramString, Throwable paramThrowable) {
-        super(paramString, paramThrowable); // 与上面类似
+        super(paramString, paramThrowable);
     }
 }

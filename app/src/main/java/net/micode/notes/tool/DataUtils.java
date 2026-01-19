@@ -1,17 +1,6 @@
 /*
  * Copyright (c) 2010-2011, The MiCode Open Source Community (www.micode.net)
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *        http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * ... (版权声明略) ...
  */
 
 package net.micode.notes.tool;
@@ -34,9 +23,28 @@ import net.micode.notes.ui.NotesListAdapter.AppWidgetAttribute;
 import java.util.ArrayList;
 import java.util.HashSet;
 
-
+/**
+ * 数据工具类 (Tool Layer)
+ * <p>
+ * 职责：
+ * 1. 提供针对数据库的批量操作接口 (Batch Operations)。
+ * 2. 提供常用的数据查询与校验方法。
+ * 3. 封装底层 ContentResolver 的复杂调用逻辑，向上层提供简洁的静态方法。
+ */
 public class DataUtils {
     public static final String TAG = "DataUtils";
+
+    /**
+     * 批量删除便签。
+     * <p>
+     * 逻辑说明：
+     * 使用 {@link ContentProviderOperation} 构建批量删除事务，确保操作的原子性。
+     * 会自动跳过系统根文件夹 (ID_ROOT_FOLDER)，防止核心数据被误删。
+     *
+     * @param resolver ContentResolver 实例
+     * @param ids      需要删除的便签 ID 集合
+     * @return true 表示操作成功 (或列表为空)，false 表示操作失败。
+     */
     public static boolean batchDeleteNotes(ContentResolver resolver, HashSet<Long> ids) {
         if (ids == null) {
             Log.d(TAG, "the ids is null");
@@ -49,6 +57,7 @@ public class DataUtils {
 
         ArrayList<ContentProviderOperation> operationList = new ArrayList<ContentProviderOperation>();
         for (long id : ids) {
+            // 防御性编程：禁止删除系统根目录
             if(id == Notes.ID_ROOT_FOLDER) {
                 Log.e(TAG, "Don't delete system folder root");
                 continue;
@@ -72,6 +81,10 @@ public class DataUtils {
         return false;
     }
 
+    /**
+     * 将单个便签移动到指定文件夹。
+     * 同时也记录了原文件夹 ID (ORIGIN_PARENT_ID)，便于后续可能的撤销操作。
+     */
     public static void moveNoteToFoler(ContentResolver resolver, long id, long srcFolderId, long desFolderId) {
         ContentValues values = new ContentValues();
         values.put(NoteColumns.PARENT_ID, desFolderId);
@@ -80,8 +93,12 @@ public class DataUtils {
         resolver.update(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, id), values, null, null);
     }
 
+    /**
+     * 批量移动便签到指定文件夹。
+     * 同样使用了 applyBatch 进行事务处理。
+     */
     public static boolean batchMoveToFolder(ContentResolver resolver, HashSet<Long> ids,
-            long folderId) {
+                                            long folderId) {
         if (ids == null) {
             Log.d(TAG, "the ids is null");
             return true;
@@ -112,7 +129,8 @@ public class DataUtils {
     }
 
     /**
-     * Get the all folder count except system folders {@link Notes#TYPE_SYSTEM}}
+     * 获取用户创建的文件夹数量。
+     * 排除系统文件夹 (TYPE_SYSTEM) 和回收站 (ID_TRASH_FOLDER)。
      */
     public static int getUserFolderCount(ContentResolver resolver) {
         Cursor cursor =resolver.query(Notes.CONTENT_NOTE_URI,
@@ -136,6 +154,11 @@ public class DataUtils {
         return count;
     }
 
+    /**
+     * 检查便签是否在数据库中可见（即未被彻底删除，且不在回收站中）。
+     *
+     * @param type 便签类型 (TYPE_NOTE 或 TYPE_FOLDER)
+     */
     public static boolean visibleInNoteDatabase(ContentResolver resolver, long noteId, int type) {
         Cursor cursor = resolver.query(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, noteId),
                 null,
@@ -153,6 +176,10 @@ public class DataUtils {
         return exist;
     }
 
+    /**
+     * 检查主表 (Note Table) 中是否存在指定 ID 的记录。
+     * 不考虑是否在回收站，只要 ID 存在即返回 true。
+     */
     public static boolean existInNoteDatabase(ContentResolver resolver, long noteId) {
         Cursor cursor = resolver.query(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, noteId),
                 null, null, null, null);
@@ -167,6 +194,9 @@ public class DataUtils {
         return exist;
     }
 
+    /**
+     * 检查附表 (Data Table) 中是否存在指定 ID 的记录。
+     */
     public static boolean existInDataDatabase(ContentResolver resolver, long dataId) {
         Cursor cursor = resolver.query(ContentUris.withAppendedId(Notes.CONTENT_DATA_URI, dataId),
                 null, null, null, null);
@@ -181,11 +211,15 @@ public class DataUtils {
         return exist;
     }
 
+    /**
+     * 检查是否存在同名的可见文件夹。
+     * 用于防止创建重名文件夹。
+     */
     public static boolean checkVisibleFolderName(ContentResolver resolver, String name) {
         Cursor cursor = resolver.query(Notes.CONTENT_NOTE_URI, null,
                 NoteColumns.TYPE + "=" + Notes.TYPE_FOLDER +
-                " AND " + NoteColumns.PARENT_ID + "<>" + Notes.ID_TRASH_FOLER +
-                " AND " + NoteColumns.SNIPPET + "=?",
+                        " AND " + NoteColumns.PARENT_ID + "<>" + Notes.ID_TRASH_FOLER +
+                        " AND " + NoteColumns.SNIPPET + "=?",
                 new String[] { name }, null);
         boolean exist = false;
         if(cursor != null) {
@@ -197,6 +231,10 @@ public class DataUtils {
         return exist;
     }
 
+    /**
+     * 获取指定文件夹下所有关联了桌面小部件 (Widget) 的便签信息。
+     * 用于在删除或移动文件夹时，同时更新桌面的 Widget 状态。
+     */
     public static HashSet<AppWidgetAttribute> getFolderNoteWidget(ContentResolver resolver, long folderId) {
         Cursor c = resolver.query(Notes.CONTENT_NOTE_URI,
                 new String[] { NoteColumns.WIDGET_ID, NoteColumns.WIDGET_TYPE },
@@ -224,6 +262,9 @@ public class DataUtils {
         return set;
     }
 
+    /**
+     * 根据便签 ID 查找其关联的电话号码 (仅针对 CallNote)。
+     */
     public static String getCallNumberByNoteId(ContentResolver resolver, long noteId) {
         Cursor cursor = resolver.query(Notes.CONTENT_DATA_URI,
                 new String [] { CallNote.PHONE_NUMBER },
@@ -243,11 +284,15 @@ public class DataUtils {
         return "";
     }
 
+    /**
+     * 根据电话号码和通话时间反向查找便签 ID。
+     * 使用了自定义的 SQL 函数 PHONE_NUMBERS_EQUAL 进行号码匹配。
+     */
     public static long getNoteIdByPhoneNumberAndCallDate(ContentResolver resolver, String phoneNumber, long callDate) {
         Cursor cursor = resolver.query(Notes.CONTENT_DATA_URI,
                 new String [] { CallNote.NOTE_ID },
                 CallNote.CALL_DATE + "=? AND " + CallNote.MIME_TYPE + "=? AND PHONE_NUMBERS_EQUAL("
-                + CallNote.PHONE_NUMBER + ",?)",
+                        + CallNote.PHONE_NUMBER + ",?)",
                 new String [] { String.valueOf(callDate), CallNote.CONTENT_ITEM_TYPE, phoneNumber },
                 null);
 
@@ -264,6 +309,10 @@ public class DataUtils {
         return 0;
     }
 
+    /**
+     * 获取便签的摘要信息 (Snippet)。
+     * 在便签列表中，显示的标题其实就是 SNIPPET 字段。
+     */
     public static String getSnippetById(ContentResolver resolver, long noteId) {
         Cursor cursor = resolver.query(Notes.CONTENT_NOTE_URI,
                 new String [] { NoteColumns.SNIPPET },
@@ -282,6 +331,10 @@ public class DataUtils {
         throw new IllegalArgumentException("Note is not found with id: " + noteId);
     }
 
+    /**
+     * 格式化摘要字符串。
+     * 逻辑：如果摘要包含换行符，则只截取第一行作为标题。
+     */
     public static String getFormattedSnippet(String snippet) {
         if (snippet != null) {
             snippet = snippet.trim();
